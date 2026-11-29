@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Animated, Platform, Pressable, StyleSheet, useWindowDimensions, Vibration, View } from 'react-native'
+import { Animated, Platform, Pressable, Share as NativeShare, StyleSheet, useWindowDimensions, Vibration, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import More from '../../assets/icons/more.svg'
 import Flag from '../../assets/icons/flag.svg'
@@ -9,7 +9,7 @@ import NotifOff from '../../assets/icons/notifications-off.svg'
 import Edit from '../../assets/icons/edit.svg'
 import Pin from '../../assets/icons/pin.svg'
 import Unpin from '../../assets/icons/unpin.svg'
-import Share from '../../assets/icons/share.svg'
+import ShareIcon from '../../assets/icons/share.svg'
 import Check from '../../assets/icons/check.svg'
 import { Snackbar } from 'react-native-paper'
 import { useRouter } from 'expo-router'
@@ -164,7 +164,12 @@ const ReviewOptionsButton = ({ reviewId, authorId, filmId, notifsOnInitial, onNo
     if (!reviewId) return
 
     try {
-      await Clipboard.setStringAsync(`https://www.heteroboxd.com/review/${reviewId}`)
+      const url = `https://www.heteroboxd.com/review/${reviewId}`
+      if (Platform.OS === 'android') {
+        await NativeShare.share({ message: url })
+        return
+      }
+      await Clipboard.setStringAsync(url)
       setShared(true)
     } catch {
       return
@@ -242,7 +247,7 @@ const ReviewOptionsButton = ({ reviewId, authorId, filmId, notifsOnInitial, onNo
 
         <Pressable style={[styles.option, {opacity: shared ? 0.5 : 1}]} disabled={shared} onPress={handleShare}>
           <HText style={styles.optionText}>{shared ? 'Copied to Clipboard ' : 'Share '}</HText>
-          {shared ? <Check height={18} width={18} /> : <Share height={20} width={20} />}
+          {shared ? <Check height={18} width={18} /> : <ShareIcon height={20} width={20} />}
         </Pressable>
 
         <LoadingResponse visible={server.result === 0} />

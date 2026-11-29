@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Animated, Platform, Pressable, StyleSheet, useWindowDimensions, Vibration, View } from 'react-native'
+import { Animated, Platform, Pressable, Share as NativeShare, StyleSheet, useWindowDimensions, Vibration, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import Trash from '../../assets/icons/trash.svg'
 import Flag from '../../assets/icons/flag.svg'
@@ -9,7 +9,7 @@ import Notif from '../../assets/icons/notifications.svg'
 import NotifOff from '../../assets/icons/notifications-off.svg'
 import Pin from '../../assets/icons/pin.svg'
 import Unpin from '../../assets/icons/unpin.svg'
-import Share from '../../assets/icons/share.svg'
+import ShareIcon from '../../assets/icons/share.svg'
 import Check from '../../assets/icons/check.svg'
 import { Snackbar } from 'react-native-paper'
 import { useRouter } from 'expo-router'
@@ -164,7 +164,12 @@ const ListOptionsButton = ({ listId, authorId, notifsOnInitial, onNotifChange, p
     if (!listId) return
 
     try {
-      await Clipboard.setStringAsync(`https://www.heteroboxd.com/list/${listId}`)
+      const url = `https://www.heteroboxd.com/list/${listId}`
+      if (Platform.OS === 'android') {
+        await NativeShare.share({ message: url })
+        return
+      }
+      await Clipboard.setStringAsync(url)
       setShared(true)
     } catch {
       return
@@ -242,7 +247,7 @@ const ListOptionsButton = ({ listId, authorId, notifsOnInitial, onNotifChange, p
 
         <Pressable style={[styles.option, {opacity: shared ? 0.5 : 1}]} disabled={shared} onPress={handleShare}>
           <HText style={styles.optionText}>{shared ? 'Copied to Clipboard ' : 'Share '}</HText>
-          {shared ? <Check width={18} height={18} /> : <Share width={20} height={20} />}
+          {shared ? <Check width={18} height={18} /> : <ShareIcon width={20} height={20} />}
         </Pressable>
 
         <LoadingResponse visible={server.result === 0} />
