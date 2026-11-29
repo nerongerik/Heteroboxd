@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Animated, Platform, Pressable, StyleSheet, useWindowDimensions, Vibration, View } from 'react-native'
+import { Animated, Platform, Pressable, Share as NativeShare, StyleSheet, useWindowDimensions, Vibration, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import More from '../assets/icons/more2.svg'
 import Eye from '../assets/icons/eye.svg'
@@ -9,7 +9,7 @@ import Rewatch from '../assets/icons/rewatch.svg'
 import Watched from '../assets/icons/watched.svg'
 import Edit from '../assets/icons/edit.svg'
 import Addto from '../assets/icons/addto.svg'
-import Share from '../assets/icons/share.svg'
+import ShareIcon from '../assets/icons/share.svg'
 import Check from '../assets/icons/check.svg'
 import { Snackbar } from 'react-native-paper'
 import { useRouter } from 'expo-router'
@@ -206,7 +206,12 @@ const FilmInteract = ({ widescreen, filmId, slug, seen, watchlisted, review }) =
     if (!slug) return
 
     try {
-      await Clipboard.setStringAsync(`https://www.heteroboxd.com/film/${slug}`)
+      const url = `https://www.heteroboxd.com/film/${slug}`
+      if (Platform.OS === 'android') {
+        await NativeShare.share({ message: url })
+        return
+      }
+      await Clipboard.setStringAsync(url)
       setShared(true)
     } catch {
       return
@@ -352,7 +357,7 @@ const FilmInteract = ({ widescreen, filmId, slug, seen, watchlisted, review }) =
         <Pressable onPress={handleShare} disabled={shared} style={{ opacity: shared ? 0.5 : 1 }}>
           <View style={{padding: 20, paddingTop: 0, flexDirection: 'row', justifyContent: 'flex-start', alignItems: 'center', alignSelf: 'center'}}>
             <HText style={{color: Colors.text, fontSize: widescreen ? 24 : 20, marginRight: 10}}>{shared ? 'Copied to Clipboard' : 'Share'}</HText>
-            {shared ? <Check width={22} height={22} /> : <Share width={24} height={24} />}
+            {shared ? <Check width={22} height={22} /> : <ShareIcon width={24} height={24} />}
           </View>
         </Pressable>
 
