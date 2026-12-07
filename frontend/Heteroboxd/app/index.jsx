@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Animated, FlatList, Image, Linking, PanResponder, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, Vibration, View } from 'react-native'
+import { ActivityIndicator, Animated, FlatList, Image, Linking, Modal, PanResponder, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, Vibration, View } from 'react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import Explore from '../assets/icons/explore.svg'
 import Search from '../assets/icons/search.svg'
 import Ranking from '../assets/icons/ranking.svg'
@@ -37,6 +38,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import ReviewText from '../components/reviewText'
 
 const PAGE_SIZE = 10
+const SHOW_WRAPPED_PROMPT = new Date().getFullYear() === 2026 && new Date().getMonth() === 11
 
 const Home = () => {
   const { user, isValidSession } = useAuth()
@@ -56,8 +58,31 @@ const Home = () => {
   const [ refreshKey, setRefreshKey ] = useState(0)
   const [ selected, setSelected ] = useState(null)
   const [ showLb, setShowLb ] = useState(false)
+  const [ showWrapped, setShowWrapped ] = useState(false)
   const insets = useSafeAreaInsets()
   const [ revealedSpoilers, setRevealedSpoilers ] = useState(() => new Set())
+
+  useEffect(() => {
+    if (!SHOW_WRAPPED_PROMPT || !user?.username) return
+    let active = true
+    AsyncStorage.getItem('wrapped_2026').then(async value => {
+      if (value === 'true' || !active) return
+      await AsyncStorage.setItem('wrapped_2026', 'false')
+      if (active) setShowWrapped(true)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [user?.username])
+
+  const openWrapped = async () => {
+    await AsyncStorage.setItem('wrapped_2026', 'true')
+    setShowWrapped(false)
+    await Linking.openURL(`https://www.heteroboxd.com/wrapped/${encodeURIComponent(user.username)}`)
+  }
+
+  const dismissWrapped = async () => {
+    await AsyncStorage.setItem('wrapped_2026', 'false')
+    setShowWrapped(false)
+  }
 
   const translateX = slideAnim.interpolate({inputRange: [0, 1], outputRange: [-300, 0]})
   const openMenu = useCallback(() => {
@@ -246,6 +271,20 @@ const Home = () => {
 
   return (
     <>
+    <Modal visible={showWrapped && !!user} transparent animationType="fade" onRequestClose={dismissWrapped}>
+      <View style={wrappedStyles.overlay}>
+        <View style={wrappedStyles.card}>
+          <Text style={wrappedStyles.title}>Heteroboxd Wrapped is Here!</Text>
+          <Text style={wrappedStyles.body}>Check out what your 2026 looks like in film.</Text>
+          <Pressable style={wrappedStyles.button} onPress={openWrapped}>
+            <Text style={wrappedStyles.buttonText}>Sure!</Text>
+          </Pressable>
+          <Pressable style={wrappedStyles.dismiss} onPress={dismissWrapped}>
+            <Text style={wrappedStyles.dismissText}>Later.</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
     <Head>
       <title>Heteroboxd</title>
       <meta name="description" content="Heteroboxd is an open-source, free-speech, social film discovery platform. Track, rate, and review the films you've seen, or add new ones to your watchlist; share your criticism, interact with other users, create your own custom lists, and much more!" />
@@ -738,6 +777,17 @@ const Home = () => {
     </>
   )
 }
+
+const wrappedStyles = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center' },
+  card: { backgroundColor: Colors.card, borderRadius: 16, padding: 24, width: '80%', maxWidth: 400, alignItems: 'center' },
+  title: { color: Colors.text_title, fontSize: 20, fontFamily: 'Inter_400Regular', marginBottom: 12, textAlign: 'center' },
+  body: { color: Colors.text, fontSize: 14, textAlign: 'center', marginBottom: 24 },
+  button: { backgroundColor: Colors._heteroboxd, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 32 },
+  buttonText: { color: Colors.text_button, fontSize: 16, fontFamily: 'Inter_400Regular' },
+  dismiss: { marginTop: 16 },
+  dismissText: { color: Colors.text, fontSize: 14 },
+})
 
 export default Home
 
