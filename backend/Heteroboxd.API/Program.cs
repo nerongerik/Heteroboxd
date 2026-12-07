@@ -89,6 +89,7 @@ builder.Services.AddScoped<IUserListRepository, UserListRepository>();
 builder.Services.AddScoped<IAuthRepository, AuthRepository>();
 builder.Services.AddScoped<IImportJobRepository, ImportJobRepository>();
 builder.Services.AddScoped<IPushTokenRepository, PushTokenRepository>();
+builder.Services.AddScoped<IWrappingRepository, WrappingRepository>();
 
 //service config
 builder.Services.AddScoped<IFilmService, FilmService>();
@@ -101,6 +102,7 @@ builder.Services.AddScoped<IUserListService, UserListService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IImportJobService, ImportJobService>();
 builder.Services.AddScoped<IPushTokenService, PushTokenService>();
+builder.Services.AddScoped<IWrappingService, WrappingService>();
 builder.Services.AddScoped<ITMDBParser, TMDBParser>();
 
 var PushInitialization = PushNotificationBootstrap.Configure(builder.Services, config);

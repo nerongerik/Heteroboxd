@@ -31,6 +31,7 @@ namespace Heteroboxd.Shared.Data
         public DbSet<ImportJob> ImportJobs { get; set; }
         public DbSet<UserStannedCelebrity> UserStannedCelebrities { get; set; }
         public DbSet<PushToken> PushTokens { get; set; }
+        public DbSet<Wrapping> Wrappings { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -385,6 +386,17 @@ namespace Heteroboxd.Shared.Data
                       .WithMany()
                       .HasForeignKey(pt => pt.UserId)
                       .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<Wrapping>(entity =>
+            {
+                entity.HasKey(w => new { w.UserId, w.Year });
+                entity.HasIndex(w => new { w.UserName, w.Year }).IsUnique();
+                entity.HasOne<User>().WithMany().HasForeignKey(w => w.UserId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne<Celebrity>().WithMany().HasForeignKey(w => w.FavActorId).OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne<Celebrity>().WithMany().HasForeignKey(w => w.FavDirectorId).OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne<Film>().WithMany().HasForeignKey(w => w.FirstFilmId).OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne<Film>().WithMany().HasForeignKey(w => w.LastFilmId).OnDelete(DeleteBehavior.SetNull);
             });
         }
     }
