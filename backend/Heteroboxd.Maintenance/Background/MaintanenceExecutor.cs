@@ -31,6 +31,8 @@ namespace Heteroboxd.Maintenance.Background
 
     public class MaintanenceExecutor : IMaintanenceExecutor
     {
+        private const int MaxTmdbChangePage = 1000;
+
         public async Task ExecuteRefreshPurge(IServiceProvider _provider, CancellationToken CT)
         {
             using var _scope = _provider.CreateScope();
@@ -248,7 +250,7 @@ namespace Heteroboxd.Maintenance.Background
                 if (Response.results == null || Response.results.Count == 0) break;
                 DeletedCelebs.AddRange(Response.results.Where(co => co.adult == null).Select(co => co.id));
                 UpdatedCelebs.AddRange(Response.results.Where(co => co.adult == false).Select(co => co.id));
-                if (Page >= Response.total_pages) break;
+                if (Page >= Response.total_pages || Page >= MaxTmdbChangePage) break;
                 Page++;
             }
 
@@ -319,7 +321,7 @@ namespace Heteroboxd.Maintenance.Background
                 if (Response.results == null || Response.results.Count == 0) break;
                 DeletedFilms.AddRange(Response.results.Where(co => co.adult == null).Select(co => co.id));
                 UpdatedFilms.AddRange(Response.results.Where(co => co.adult == false).Select(co => co.id));
-                if (Page >= Response.total_pages) break;
+                if (Page >= Response.total_pages || Page >= MaxTmdbChangePage) break;
                 Page++;
             }
 
