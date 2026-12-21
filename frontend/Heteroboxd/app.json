@@ -3,7 +3,7 @@
     "scheme": "heteroscheme",
     "name": "Heteroboxd",
     "slug": "Heteroboxd",
-    "version": "1.7.0",
+    "version": "1.7.1",
     "orientation": "portrait",
     "icon": "./assets/master.png",
     "userInterfaceStyle": "dark",
@@ -44,7 +44,8 @@
         {
           "android": {
             "enableMinifyInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": true
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "-keep @interface expo.modules.kotlin.records.Field { *; }"
           }
         }
       ],

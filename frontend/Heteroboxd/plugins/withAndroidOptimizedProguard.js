@@ -7,6 +7,10 @@ module.exports = function withAndroidOptimizedProguard(config) {
     const optimizedConfiguration =
       'getDefaultProguardFile("proguard-android-optimize.txt")'
 
+    if (config.modResults.contents.includes(optimizedConfiguration)) {
+      return config
+    }
+
     if (!config.modResults.contents.includes(oldConfiguration)) {
       throw new Error("Could not find the Android ProGuard configuration")
     }
