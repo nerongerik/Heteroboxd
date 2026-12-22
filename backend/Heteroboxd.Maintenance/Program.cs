@@ -43,7 +43,7 @@ var PushInitialization = PushNotificationBootstrap.Configure(services, config);
 var _provider = services.BuildServiceProvider();
 var _logger = _provider.GetRequiredService<ILogger<MaintanenceExecutor>>();
 var _executor = new MaintanenceExecutor();
-var _cts = new CancellationTokenSource(TimeSpan.FromHours(3));
+var _cts = new CancellationTokenSource();
 var _ct = _cts.Token;
 
 if (PushInitialization.Status == PushNotificationInitializationStatus.Enabled)
