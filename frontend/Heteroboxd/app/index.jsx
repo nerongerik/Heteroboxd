@@ -46,6 +46,8 @@ const Home = () => {
   const { popular } = usePopular()
   const [ reviews, setReviews ] = useState(null)
   const [ lists, setLists ] = useState(null)
+  const [ latestReviews, setLatestReviews ] = useState(null)
+  const [ latestLists, setLatestLists ] = useState(null)
   const [ notifs, setNotifs ] = useState(false)
   const { width, height } = useWindowDimensions()
   const router = useRouter()
@@ -153,6 +155,25 @@ const Home = () => {
     }
   }, [user, refreshKey])
 
+  const getLatestActivity = useCallback(async () => {
+    const query = `Page=1&PageSize=${PAGE_SIZE/2.5}&Sort=${encodeURIComponent('DATE CREATED')}&Desc=true`
+    const load = async (path, setItems) => {
+      try {
+        const res = await fetch(`${BaseUrl.api}/${path}?${query}`)
+        if (!res.ok) throw new Error(`Failed to fetch ${path}`)
+        const json = await res.json()
+        setItems(json.items)
+      } catch {
+        setItems([])
+        console.log(`failed to fetch latest ${path}.`)
+      }
+    }
+    await Promise.all([
+      load('reviews/all', setLatestReviews),
+      load('lists/all', setLatestLists)
+    ])
+  }, [refreshKey])
+
   const onRefresh = useCallback(() => {
     setRefreshing(true)
     setRefreshKey(prev => prev + 1)
@@ -246,6 +267,10 @@ const Home = () => {
     getFriendsActivity()
   }, [getFriendsActivity])
 
+  useEffect(() => {
+    getLatestActivity()
+  }, [getLatestActivity])
+
   const spacing = useMemo(() => widescreen ? 50 : 5, [widescreen])
   const maxRowWidth = useMemo(() => widescreen ? 1000 : width * 0.95, [widescreen, width])
   const colPosterWidth = useMemo(() => (maxRowWidth - spacing * 4) / 4.1, [maxRowWidth, spacing])
@@ -268,6 +293,139 @@ const Home = () => {
       }
     },
   }) : null, [openMenu, closeMenu, router, menuShown])
+
+  const renderReviews = (items, title) => (
+    <>
+      {items.length > 0 && (
+        <>
+          <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>{title}</HText>
+          <View style={{width: widescreen ? 1000 : width*0.95, alignSelf: 'center'}}>
+            <View style={{ width: Math.min(width * 0.95, 1000), paddingBottom: 10, alignItems: 'center' }}>
+              {items.map((item) => (
+                <View key={item.id.toString()} style={[styles.card, { marginBottom: 10 }]}>
+                  <View style={{marginLeft: 5, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'}}>
+                    <Author
+                      userId={item.authorId}
+                      url={item.authorPictureUrl || null}
+                      name={format.sliceText(item.authorName || 'Anonymous', widescreen ? 50 : 25)}
+                      username={item.authorUserName ? format.sliceText(item.authorUserName, widescreen ? 50 : 25) : null}
+                      admin={item.admin}
+                      router={router}
+                      widescreen={widescreen}
+                      dim={widescreen ? 40 : 30}
+                    />
+                    <Stars size={widescreen ? 30 : 20} rating={item.rating} readonly={true} padding={false} align={'flex-end'} />
+                  </View>
+                  <Pressable onPress={() => router.push(`/review/${item.id}`)}>
+                    <HText style={{ padding: 5, fontWeight: '600', textAlign: 'left', fontSize: widescreen ? 20 : 16, color: Colors.text_title }}>{format.sliceText(item.filmTitle || '', widescreen ? 100 : 50)}</HText>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start' }}>
+                      <View style={{ width: colPosterWidth, height: colPosterHeight, marginRight: 5 }}>
+                        <Poster
+                          posterUrl={item.filmPosterUrl || 'noposter'}
+                          style={{
+                            width: colPosterWidth,
+                            height: colPosterHeight,
+                            borderWidth: 2,
+                            borderRadius: 6,
+                            borderColor: Colors.border_color
+                          }}
+                        />
+                      </View>
+                      <ReviewText
+                        text={item.text}
+                        width={maxRowWidth - posterWidth - 10}
+                        maxHeight={posterHeight}
+                        spoiler={(!item.spoiler || isRevealed(item.id))}
+                        revealSpoiler={() => revealSpoiler(item.id)}
+                        widescreen={widescreen}
+                      />
+                    </View>
+                    <View style={styles.statsRow}>
+                      <Heart height={widescreen ? 16 : 12} width={widescreen ? 16 : 12} fill={Colors.heteroboxd} />
+                      <HText style={[styles.statText, {fontSize: widescreen ? 16 : 12}]}>{format.formatCount(item.likeCount)}</HText>
+                      <Comments height={widescreen ? 18 : 14} width={widescreen ? 18 : 14} />
+                      <HText style={[styles.statText, {color: Colors.text, fontSize: widescreen ? 16 : 12}]}>{format.formatCount(item.commentCount)}</HText>
+                    </View>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          </View>
+        </>
+      )}
+    </>
+  )
+
+  const renderLists = (items, title) => (
+    <>
+      {items.length > 0 && (
+        <>
+          <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>{title}</HText>
+          <View style={{width: widescreen ? 1000 : width*0.95, alignSelf: 'center'}}>
+            <View style={{width: Math.min(width * 0.95, 1000), paddingBottom: 10, alignItems: 'center'}}>
+              {items.map((item) => (
+                <View key={item.id.toString()} style={[styles.card, {marginBottom: 10}]}>
+                  <View style={{marginLeft: 5, marginBottom: -5}}>
+                    <Author
+                      userId={item.authorId}
+                      url={item.authorPictureUrl || null}
+                      name={format.sliceText(item.authorName || 'Anonymous', widescreen ? 50 : 25)}
+                      username={item.authorUserName ? format.sliceText(item.authorUserName, widescreen ? 50 : 25) : null}
+                      admin={item.admin}
+                      router={router}
+                      widescreen={widescreen}
+                      dim={widescreen ? 40 : 30}
+                    />
+                  </View>
+                  <Pressable onPress={() => router.push(`/list/${item.id}`)}>
+                    <HText style={[styles.listTitle, {fontSize: widescreen ? 20 : 16}]}>{format.sliceText(item.name || '', widescreen ? 80 : 40)}</HText>
+                    <View style={{flexDirection: 'row', justifyContent: 'center'}}>
+                      {
+                        item.films.map((film, i) => (
+                          film ? (
+                            <Poster
+                              key={film.filmId}
+                              posterUrl={film.filmPosterUrl || 'noposter'}
+                              style={{
+                                width: posterWidth,
+                                height: posterHeight,
+                                marginRight: i % 4 === 3 ? 0 : widescreen ? listSpacing : listSpacing/2,
+                                borderWidth: 2,
+                                borderColor: Colors.border_color,
+                                borderRadius: 6,
+                              }}
+                            />
+                          ) : (
+                            <View
+                              key={`placeholder-${i}`}
+                              style={{
+                                width: posterWidth,
+                                height: posterHeight,
+                                marginRight: i % 4 === 3 ? 0 : widescreen ? listSpacing : listSpacing/2,
+                              }}
+                            />
+                          )
+                        ))
+                      }
+                    </View>
+                    <HText style={[styles.description, {fontSize: widescreen ? 16 : 14}]}>
+                      {format.sliceText((item.description || '').replace(/\n{2,}/g, '\n'), widescreen ? 500 : 150)}
+                    </HText>
+                    <View style={styles.statsRow}>
+                      <List height={widescreen ? 20 : 16} width={widescreen ? 20 : 16} />
+                      <HText style={[styles.statText, {color: Colors._heteroboxd, fontSize: widescreen ? 16 : 12}]}>{format.formatCount(item.listEntryCount)} </HText>
+                      <Heart height={widescreen ? 16 : 12} width={widescreen ? 16 : 12} fill={Colors.heteroboxd} />
+                      <HText style={[styles.statText, {fontSize: widescreen ? 16 : 12}]}>{format.formatCount(item.likeCount)}</HText>
+                    </View>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          </View>
+        </>
+      )}
+    </>
+  )
 
   return (
     <>
@@ -582,164 +740,40 @@ const Home = () => {
           )}
         </View>
 
-        {
-          user ? (
-            <>
-              {(!reviews || !lists) && (
-                <>
-                  <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>New from Friends</HText>
-                  <View style={{width: widescreen ? 1000 : width*0.95, alignSelf: 'center'}}>
-                    <View style={{width: '100%', alignItems: 'center', paddingVertical: 30}}>
-                      <ActivityIndicator size='large' color={Colors.text_link} />
-                    </View>
-                  </View>
-                </>
-              )}
-              {reviews && lists && (
-                <>
-                  {reviews.length === 0 && lists.length === 0 ? (
-                    <>
-                      <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>New from Friends</HText>
-                      <View style={{width: widescreen ? 1000 : width*0.95, alignSelf: 'center'}}>
-                        <View style={{ width: '90%', paddingVertical: 30, alignSelf: 'center' }}>
-                          <HText style={{textAlign: 'center', fontSize: widescreen ? 20 : 16, color: Colors.text}}>Nothing to see here! Might be time to find some new friends...</HText>
-                        </View>
-                      </View>
-                    </>
-                  ) : (
-                    <>
-                      {reviews.length > 0 && (
-                        <>
-                          <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>Your Friends Watched</HText>
-                          <View style={{width: widescreen ? 1000 : width*0.95, alignSelf: 'center'}}>
-                            <View style={{ width: Math.min(width * 0.95, 1000), paddingBottom: 10, alignItems: 'center' }}>
-                              {reviews.map((item) => (
-                                <View key={item.id.toString()} style={[styles.card, { marginBottom: 10 }]}>
-                                  <View style={{marginLeft: 5, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'}}>
-                                    <Author
-                                      userId={item.authorId}
-                                      url={item.authorPictureUrl || null}
-                                      name={format.sliceText(item.authorName || 'Anonymous', widescreen ? 50 : 25)}
-                                      username={item.authorUserName ? format.sliceText(item.authorUserName, widescreen ? 50 : 25) : null}
-                                      admin={item.admin}
-                                      router={router}
-                                      widescreen={widescreen}
-                                      dim={widescreen ? 40 : 30}
-                                    />
-                                    <Stars size={widescreen ? 30 : 20} rating={item.rating} readonly={true} padding={false} align={'flex-end'} />
-                                  </View>
-                                  <Pressable onPress={() => router.push(`/review/${item.id}`)}>
-                                    <HText style={{ padding: 5, fontWeight: '600', textAlign: 'left', fontSize: widescreen ? 20 : 16, color: Colors.text_title }}>{format.sliceText(item.filmTitle || '', widescreen ? 100 : 50)}</HText>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start' }}>
-                                      <View style={{ width: colPosterWidth, height: colPosterHeight, marginRight: 5 }}>
-                                        <Poster
-                                          posterUrl={item.filmPosterUrl || 'noposter'}
-                                          style={{
-                                            width: colPosterWidth,
-                                            height: colPosterHeight,
-                                            borderWidth: 2,
-                                            borderRadius: 6,
-                                            borderColor: Colors.border_color
-                                          }}
-                                        />
-                                      </View>
-                                      <ReviewText
-                                        text={item.text}
-                                        width={maxRowWidth - posterWidth - 10}
-                                        maxHeight={posterHeight}
-                                        spoiler={(!item.spoiler || isRevealed(item.id))}
-                                        revealSpoiler={() => revealSpoiler(item.id)}
-                                        widescreen={widescreen}
-                                      />
-                                    </View>
-                                    <View style={styles.statsRow}>
-                                      <Heart height={widescreen ? 16 : 12} width={widescreen ? 16 : 12} fill={Colors.heteroboxd} />
-                                      <HText style={[styles.statText, {fontSize: widescreen ? 16 : 12}]}>{format.formatCount(item.likeCount)}</HText>
-                                      <Comments height={widescreen ? 18 : 14} width={widescreen ? 18 : 14} />
-                                      <HText style={[styles.statText, {color: Colors.text, fontSize: widescreen ? 16 : 12}]}>{format.formatCount(item.commentCount)}</HText>
-                                    </View>
-                                  </Pressable>
-                                </View>
-                              ))}
-                            </View>
-                          </View>
-                        </>
-                      )}
-                      {lists.length > 0 && (
-                        <>
-                          <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>New from Friends</HText>
-                          <View style={{width: widescreen ? 1000 : width*0.95, alignSelf: 'center'}}>
-                            <View style={{width: Math.min(width * 0.95, 1000), paddingBottom: 10, alignItems: 'center'}}>
-                              {lists.map((item) => (
-                                <View key={item.id.toString()} style={[styles.card, {marginBottom: 10}]}>
-                                  <View style={{marginLeft: 5, marginBottom: -5}}>
-                                    <Author
-                                      userId={item.authorId}
-                                      url={item.authorPictureUrl || null}
-                                      name={format.sliceText(item.authorName || 'Anonymous', widescreen ? 50 : 25)}
-                                      username={item.authorUserName ? format.sliceText(item.authorUserName, widescreen ? 50 : 25) : null}
-                                      admin={item.admin}
-                                      router={router}
-                                      widescreen={widescreen}
-                                      dim={widescreen ? 40 : 30}
-                                    />
-                                  </View>
-                                  <Pressable onPress={() => router.push(`/list/${item.id}`)}>
-                                    <HText style={[styles.listTitle, {fontSize: widescreen ? 20 : 16}]}>{format.sliceText(item.name || '', widescreen ? 80 : 40)}</HText>
-                                    <View style={{flexDirection: 'row', justifyContent: 'center'}}>
-                                      {
-                                        item.films.map((film, i) => (
-                                          film ? (
-                                            <Poster
-                                              key={film.filmId}
-                                              posterUrl={film.filmPosterUrl || 'noposter'}
-                                              style={{
-                                                width: posterWidth,
-                                                height: posterHeight,
-                                                marginRight: i % 4 === 3 ? 0 : widescreen ? listSpacing : listSpacing/2,
-                                                borderWidth: 2,
-                                                borderColor: Colors.border_color,
-                                                borderRadius: 6,
-                                              }}
-                                            />
-                                          ) : (
-                                            <View
-                                              key={`placeholder-${i}`}
-                                              style={{
-                                                width: posterWidth,
-                                                height: posterHeight,
-                                                marginRight: i % 4 === 3 ? 0 : widescreen ? listSpacing : listSpacing/2,
-                                              }}
-                                            />
-                                          )
-                                        ))
-                                      }
-                                    </View>
-                                    <HText style={[styles.description, {fontSize: widescreen ? 16 : 14}]}>
-                                      {format.sliceText((item.description || '').replace(/\n{2,}/g, '\n'), widescreen ? 500 : 150)}
-                                    </HText>
-                                    <View style={styles.statsRow}>
-                                      <List height={widescreen ? 20 : 16} width={widescreen ? 20 : 16} />
-                                      <HText style={[styles.statText, {color: Colors._heteroboxd, fontSize: widescreen ? 16 : 12}]}>{format.formatCount(item.listEntryCount)} </HText>
-                                      <Heart height={widescreen ? 16 : 12} width={widescreen ? 16 : 12} fill={Colors.heteroboxd} />
-                                      <HText style={[styles.statText, {fontSize: widescreen ? 16 : 12}]}>{format.formatCount(item.likeCount)}</HText>
-                                    </View>
-                                  </Pressable>
-                                </View>
-                              ))}
-                            </View>
-                          </View>
-                        </>
-                      )}
-                    </>
-                  )}
-                </>
-              )}
-            </>
-          ) : (
-            <Link href='/login' style={{marginVertical: 50, textAlign: 'center', color: Colors.text, fontWeight: 'bold', fontSize: widescreen ? 24 : 18}}><HText style={{color: Colors.heteroboxd}}>SIGN IN</HText> or <HText style={{color: Colors._heteroboxd}}>JOIN</HText> Heteroboxd for <HText style={{color: Colors.text_title}}>FREE</HText> to track and rate films, write reviews, create lists, interact with other users, and access other members-only features!</Link>
-          )
-        }
+        {user && (
+          <>
+            {(!reviews || !lists) && (
+              <>
+                <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>New from Friends</HText>
+                <View style={{width: widescreen ? 1000 : width*0.95, alignSelf: 'center', alignItems: 'center', paddingVertical: 30}}>
+                  <ActivityIndicator size='large' color={Colors.text_link} />
+                </View>
+              </>
+            )}
+            {reviews && lists && (
+              <>
+                {renderReviews(reviews, 'Your Friends Watched')}
+                {renderLists(lists, 'New from Friends')}
+              </>
+            )}
+          </>
+        )}
+
+        <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>Latest on Heteroboxd</HText>
+        {(!latestReviews || !latestLists) && (
+          <View style={{width: widescreen ? 1000 : width*0.95, alignSelf: 'center', alignItems: 'center', paddingVertical: 30}}>
+            <ActivityIndicator size='large' color={Colors.text_link} />
+          </View>
+        )}
+        {latestReviews && latestLists && (
+          <>
+            {renderReviews(latestReviews, 'Latest Reviews')}
+            {renderLists(latestLists, 'Latest Lists')}
+            {latestReviews.length === 0 && latestLists.length === 0 && (
+              <HText style={[styles.text, {paddingVertical: 30}]}>Nothing to see here.</HText>
+            )}
+          </>
+        )}
 
         <HText style={{marginTop: widescreen ? 250 : 100, marginBottom: insets.bottom, color: Colors.text, fontSize: widescreen ? 18 : 14, textAlign: 'center'}}>Heteroboxd uses <Link style={{color: Colors.heteroboxd}} href='https://developer.themoviedb.org/docs/getting-started'>TMDB's API</Link> for film data, bearing no endorsement whatsoever.</HText>
       </ScrollView>
