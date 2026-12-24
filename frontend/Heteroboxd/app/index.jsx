@@ -37,7 +37,9 @@ import SlidingMenu from '../components/slidingMenu'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import ReviewText from '../components/reviewText'
 
-const PAGE_SIZE = 10
+const FRIENDS_PAGE_SIZE = 4
+const LATEST_REVIEWS_PAGE_SIZE = 5
+const LATEST_LISTS_PAGE_SIZE = 3
 const SHOW_WRAPPED_PROMPT = new Date().getFullYear() === 2026 && new Date().getMonth() === 11
 
 const Home = () => {
@@ -136,7 +138,7 @@ const Home = () => {
     }
     try {
       const jwt = await auth.getJwt()
-      const res = await fetch(`${BaseUrl.api}/users/friends?Page=1&PageSize=${PAGE_SIZE/2.5}&Sort=${'DATE CREATED'}&Desc=${true}`, {
+      const res = await fetch(`${BaseUrl.api}/users/friends?Page=1&PageSize=${FRIENDS_PAGE_SIZE}&Sort=${'DATE CREATED'}&Desc=${true}`, {
         headers: { 'Authorization': `Bearer ${jwt}` }
       })
       if (res.ok) {
@@ -156,9 +158,9 @@ const Home = () => {
   }, [user, refreshKey])
 
   const getLatestActivity = useCallback(async () => {
-    const query = `Page=1&PageSize=${PAGE_SIZE/2.5}&Sort=${encodeURIComponent('DATE CREATED')}&Desc=true`
-    const load = async (path, setItems) => {
+    const load = async (path, pageSize, setItems) => {
       try {
+        const query = `Page=1&PageSize=${pageSize}&Sort=${encodeURIComponent('DATE CREATED')}&Desc=true`
         const res = await fetch(`${BaseUrl.api}/${path}?${query}`)
         if (!res.ok) throw new Error(`Failed to fetch ${path}`)
         const json = await res.json()
@@ -169,8 +171,8 @@ const Home = () => {
       }
     }
     await Promise.all([
-      load('reviews/all', setLatestReviews),
-      load('lists/all', setLatestLists)
+      load('reviews/all', LATEST_REVIEWS_PAGE_SIZE, setLatestReviews),
+      load('lists/all', LATEST_LISTS_PAGE_SIZE, setLatestLists)
     ])
   }, [refreshKey])
 
@@ -275,8 +277,9 @@ const Home = () => {
   const maxRowWidth = useMemo(() => widescreen ? 1000 : width * 0.95, [widescreen, width])
   const colPosterWidth = useMemo(() => (maxRowWidth - spacing * 4) / 4.1, [maxRowWidth, spacing])
   const colPosterHeight = useMemo(() => colPosterWidth * (3 / 2), [colPosterWidth])
+  const reviewMaxRowWidth = useMemo(() => widescreen ? 900 : width * 0.95, [widescreen, width])
   const listSpacing = useMemo(() => (widescreen ? 30 : 5), [widescreen])
-  const listMaxRowWidth = useMemo(() => (widescreen ? 900 : width * 0.95), [widescreen, width])
+  const listMaxRowWidth = useMemo(() => (widescreen ? 800 : width * 0.9), [widescreen, width])
   const posterWidth = useMemo(() => (listMaxRowWidth - listSpacing * 4) / 4, [listMaxRowWidth, listSpacing])
   const posterHeight = useMemo(() => posterWidth * (3 / 2), [posterWidth])
   const panResponder = useMemo(() => Platform.OS !== 'web' ? PanResponder.create({
@@ -298,11 +301,11 @@ const Home = () => {
     <>
       {items.length > 0 && (
         <>
-          <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>{title}</HText>
-          <View style={{width: widescreen ? 1000 : width*0.95, alignSelf: 'center'}}>
-            <View style={{ width: Math.min(width * 0.95, 1000), paddingBottom: 10, alignItems: 'center' }}>
+          {title && <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>{title}</HText>}
+          <View style={{width: reviewMaxRowWidth, alignSelf: 'center'}}>
+            <View style={{width: '100%', paddingBottom: 10}}>
               {items.map((item) => (
-                <View key={item.id.toString()} style={[styles.card, { marginBottom: 10 }]}>
+                <View key={item.id.toString()} style={[styles.card, {width: '100%', marginBottom: 10}]}>
                   <View style={{marginLeft: 5, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'}}>
                     <Author
                       userId={item.authorId}
@@ -333,7 +336,7 @@ const Home = () => {
                       </View>
                       <ReviewText
                         text={item.text}
-                        width={maxRowWidth - posterWidth - 10}
+                        width={reviewMaxRowWidth - colPosterWidth - 20}
                         maxHeight={posterHeight}
                         spoiler={(!item.spoiler || isRevealed(item.id))}
                         revealSpoiler={() => revealSpoiler(item.id)}
@@ -360,11 +363,11 @@ const Home = () => {
     <>
       {items.length > 0 && (
         <>
-          <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>{title}</HText>
-          <View style={{width: widescreen ? 1000 : width*0.95, alignSelf: 'center'}}>
-            <View style={{width: Math.min(width * 0.95, 1000), paddingBottom: 10, alignItems: 'center'}}>
+          {title && <HText style={[styles.regionalTitle, {marginBottom: 10, marginTop: widescreen ? 50 : 30}]}>{title}</HText>}
+          <View style={{width: listMaxRowWidth, alignSelf: 'center'}}>
+            <View style={{width: '100%', paddingBottom: 10}}>
               {items.map((item) => (
-                <View key={item.id.toString()} style={[styles.card, {marginBottom: 10}]}>
+                <View key={item.id.toString()} style={[styles.card, {width: '100%', marginBottom: 10}]}>
                   <View style={{marginLeft: 5, marginBottom: -5}}>
                     <Author
                       userId={item.authorId}
@@ -767,8 +770,8 @@ const Home = () => {
         )}
         {latestReviews && latestLists && (
           <>
-            {renderReviews(latestReviews, 'Latest Reviews')}
-            {renderLists(latestLists, 'Latest Lists')}
+            {renderReviews(latestReviews)}
+            {renderLists(latestLists)}
             {latestReviews.length === 0 && latestLists.length === 0 && (
               <HText style={[styles.text, {paddingVertical: 30}]}>Nothing to see here.</HText>
             )}
