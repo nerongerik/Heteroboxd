@@ -21,6 +21,21 @@ namespace Heteroboxd.API.Controller
             _logger = logger;
         }
 
+        [HttpGet("all")]
+        [AllowAnonymous]
+        public async Task<IActionResult> GetReviews(int Page = 1, int PageSize = 20, string Sort = "DATE CREATED", bool Desc = true)
+        {
+            _logger.LogInformation("GetReviews endpoint hit.");
+            try
+            {
+                return Ok(await _service.GetReviews("", Page, PageSize, "ALL", Sort, Desc, null));
+            }
+            catch
+            {
+                return StatusCode(500);
+            }
+        }
+
         [HttpGet]
         [AllowAnonymous]
         public async Task<IActionResult> GetReview(string ReviewId, string? UserId = null)
