@@ -82,9 +82,11 @@ try
 
     _logger.LogInformation("SYNCING CELEBRITY CHANGES FROM TMDB...");
     var tmdbSyncFailed = false;
+    IReadOnlyList<int> skippedPersonPages = [];
+    IReadOnlyList<int> skippedMoviePages = [];
     try
     {
-        await _executor.ExecuteCelebritySync(_provider, _ct);
+        skippedPersonPages = await _executor.ExecuteCelebritySync(_provider, _ct);
     }
     catch (Exception ex)
     {
@@ -95,7 +97,7 @@ try
     _logger.LogInformation("SYNCING FILM CHANGES FROM TMDB...");
     try
     {
-        await _executor.ExecuteFilmSync(_provider, _ct);
+        skippedMoviePages = await _executor.ExecuteFilmSync(_provider, _ct);
     }
     catch (Exception ex)
     {
@@ -105,12 +107,17 @@ try
 
     if (tmdbSyncFailed)
     {
-        _logger.LogError("Maintenance completed with incomplete TMDB changes; inspect skipped pages before retrying");
+        _logger.LogError("Maintenance failed because a TMDB sync could not complete");
         Environment.Exit(1);
     }
 
+    if (skippedPersonPages.Count > 0 || skippedMoviePages.Count > 0)
+        _logger.LogWarning(
+            "Maintenance completed with skipped TMDB change pages. Person: {PersonPages}; movie: {MoviePages}",
+            string.Join(", ", skippedPersonPages), string.Join(", ", skippedMoviePages));
+
     _logger.LogInformation("SENDING THE HEALTH CHECKPOINT EMAIL...");
-    await _executor.ExecuteBrevoApiKeyRevival(_provider, _ct);
+    await _executor.ExecuteBrevoApiKeyRevival(_provider, _ct, skippedPersonPages, skippedMoviePages);
 
     _logger.LogInformation("=== Maintenance job finished at {Time} UTC ===", DateTime.UtcNow);
     Environment.Exit(0);

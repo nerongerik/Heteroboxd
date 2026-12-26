@@ -24,9 +24,10 @@ namespace Heteroboxd.Maintenance.Background
         Task ExecuteFilmRepair(IServiceProvider _provider, CancellationToken CT);
         Task ExecuteCountrySync(IServiceProvider _provider, CancellationToken CT);
         Task ExecuteTrendingSync(IServiceProvider _provider, CancellationToken CT);
-        Task ExecuteCelebritySync(IServiceProvider _provider, CancellationToken CT);
-        Task ExecuteFilmSync(IServiceProvider _provider, CancellationToken CT);
-        Task ExecuteBrevoApiKeyRevival(IServiceProvider _provider, CancellationToken CT);
+        Task<IReadOnlyList<int>> ExecuteCelebritySync(IServiceProvider _provider, CancellationToken CT);
+        Task<IReadOnlyList<int>> ExecuteFilmSync(IServiceProvider _provider, CancellationToken CT);
+        Task ExecuteBrevoApiKeyRevival(IServiceProvider _provider, CancellationToken CT,
+            IReadOnlyList<int> skippedPersonPages, IReadOnlyList<int> skippedMoviePages);
     }
 
     public class MaintanenceExecutor : IMaintanenceExecutor
@@ -233,7 +234,7 @@ namespace Heteroboxd.Maintenance.Background
             await _context.SaveChangesAsync(CT);
         }
 
-        public async Task ExecuteCelebritySync(IServiceProvider _provider, CancellationToken CT)
+        public async Task<IReadOnlyList<int>> ExecuteCelebritySync(IServiceProvider _provider, CancellationToken CT)
         {
             using var _scope = _provider.CreateScope();
             var _context = _scope.ServiceProvider.GetRequiredService<HeteroboxdContext>();
@@ -256,7 +257,7 @@ namespace Heteroboxd.Maintenance.Background
                 }
                 catch (Newtonsoft.Json.JsonException ex) when (TotalPages.HasValue)
                 {
-                    logger.LogError(ex, "Skipping TMDB person changes page {Page} after retries", Page);
+                    logger.LogWarning(ex, "Skipping TMDB person changes page {Page} after retries", Page);
                     SkippedPages.Add(Page);
                     if (Page >= TotalPages || Page >= MaxTmdbChangePage) break;
                     Page++;
@@ -306,10 +307,7 @@ namespace Heteroboxd.Maintenance.Background
             });
 
             if (ParsedCelebrities.IsEmpty)
-            {
-                ThrowIfPagesSkipped("person", SkippedPages);
-                return;
-            }
+                return SkippedPages;
 
             var PCL = ParsedCelebrities.ToList();
 
@@ -324,10 +322,10 @@ namespace Heteroboxd.Maintenance.Background
                 });
             }
 
-            ThrowIfPagesSkipped("person", SkippedPages);
+            return SkippedPages;
         }
 
-        public async Task ExecuteFilmSync(IServiceProvider _provider, CancellationToken CT)
+        public async Task<IReadOnlyList<int>> ExecuteFilmSync(IServiceProvider _provider, CancellationToken CT)
         {
             using var _scope = _provider.CreateScope();
             var _context = _scope.ServiceProvider.GetRequiredService<HeteroboxdContext>();
@@ -350,7 +348,7 @@ namespace Heteroboxd.Maintenance.Background
                 }
                 catch (Newtonsoft.Json.JsonException ex) when (TotalPages.HasValue)
                 {
-                    logger.LogError(ex, "Skipping TMDB movie changes page {Page} after retries", Page);
+                    logger.LogWarning(ex, "Skipping TMDB movie changes page {Page} after retries", Page);
                     SkippedPages.Add(Page);
                     if (Page >= TotalPages || Page >= MaxTmdbChangePage) break;
                     Page++;
@@ -377,10 +375,7 @@ namespace Heteroboxd.Maintenance.Background
             });
 
             if (FilmDetails.IsEmpty)
-            {
-                ThrowIfPagesSkipped("movie", SkippedPages);
-                return;
-            }
+                return SkippedPages;
 
             var FilmDetailsList = FilmDetails.ToList();
 
@@ -445,16 +440,11 @@ namespace Heteroboxd.Maintenance.Background
                 catch { continue; }
             }
 
-            ThrowIfPagesSkipped("movie", SkippedPages);
+            return SkippedPages;
         }
 
-        private static void ThrowIfPagesSkipped(string path, List<int> pages)
-        {
-            if (pages.Count > 0)
-                throw new InvalidOperationException($"TMDB {path} changes sync was incomplete; skipped pages: {string.Join(", ", pages)}.");
-        }
-
-        public async Task ExecuteBrevoApiKeyRevival(IServiceProvider _provider, CancellationToken CT)
+        public async Task ExecuteBrevoApiKeyRevival(IServiceProvider _provider, CancellationToken CT,
+            IReadOnlyList<int> skippedPersonPages, IReadOnlyList<int> skippedMoviePages)
         {
             using var _scope = _provider.CreateScope();
             var _config = _scope.ServiceProvider.GetRequiredService<IConfiguration>();
@@ -465,12 +455,22 @@ namespace Heteroboxd.Maintenance.Background
             if (string.IsNullOrWhiteSpace(ApiKey) || string.IsNullOrWhiteSpace(FromEmail))
                 throw new InvalidOperationException("Brevo configuration is missing.");
 
+            var hasSkippedPages = skippedPersonPages.Count > 0 || skippedMoviePages.Count > 0;
+            var completedAtUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'");
+            var skippedEndpoints = new StringBuilder();
+            if (skippedPersonPages.Count > 0)
+                skippedEndpoints.Append($"<li>TMDB GET /3/person/changes: pages {string.Join(", ", skippedPersonPages)}</li>");
+            if (skippedMoviePages.Count > 0)
+                skippedEndpoints.Append($"<li>TMDB GET /3/movie/changes: pages {string.Join(", ", skippedMoviePages)}</li>");
+
             var Payload = new
             {
                 sender = new { email = FromEmail, name = _config["Brevo:FromName"] ?? "Heteroboxd" },
                 to = new[] { new { email = "nerongerik+daily@gmail.com" } },
-                subject = "Heteroboxd Maintenance",
-                htmlContent = "<p>Heteroboxd maintenance completed successfully!</p>"
+                subject = hasSkippedPages ? "Heteroboxd Maintenance: TMDB pages skipped" : "Heteroboxd Maintenance",
+                htmlContent = hasSkippedPages
+                    ? $"<p>Heteroboxd maintenance completed at {completedAtUtc}, but these TMDB change-list pages were skipped after retries:</p><ul>{skippedEndpoints}</ul><p>Other pages were processed. The skipped pages still need to be synchronized.</p>"
+                    : "<p>Heteroboxd maintenance completed successfully!</p>"
             };
 
             using var Request = new HttpRequestMessage(HttpMethod.Post, "https://api.brevo.com/v3/smtp/email");
