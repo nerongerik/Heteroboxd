@@ -81,10 +81,33 @@ try
     await _executor.ExecuteTrendingSync(_provider, _ct);
 
     _logger.LogInformation("SYNCING CELEBRITY CHANGES FROM TMDB...");
-    await _executor.ExecuteCelebritySync(_provider, _ct);
+    var tmdbSyncFailed = false;
+    try
+    {
+        await _executor.ExecuteCelebritySync(_provider, _ct);
+    }
+    catch (Exception ex)
+    {
+        tmdbSyncFailed = true;
+        _logger.LogError(ex, "Celebrity changes sync failed; continuing with film changes sync");
+    }
 
     _logger.LogInformation("SYNCING FILM CHANGES FROM TMDB...");
-    await _executor.ExecuteFilmSync(_provider, _ct);
+    try
+    {
+        await _executor.ExecuteFilmSync(_provider, _ct);
+    }
+    catch (Exception ex)
+    {
+        tmdbSyncFailed = true;
+        _logger.LogError(ex, "Film changes sync failed");
+    }
+
+    if (tmdbSyncFailed)
+    {
+        _logger.LogError("Maintenance completed with incomplete TMDB changes; inspect skipped pages before retrying");
+        Environment.Exit(1);
+    }
 
     _logger.LogInformation("SENDING THE HEALTH CHECKPOINT EMAIL...");
     await _executor.ExecuteBrevoApiKeyRevival(_provider, _ct);

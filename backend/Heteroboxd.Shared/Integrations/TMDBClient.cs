@@ -28,7 +28,7 @@ namespace Heteroboxd.Shared.Integrations
         Task<TMDBCollectionResponse> CollectionDetailsCall(int? TmdbId);
         Task<TMDBCelebrityResponse> CelebrityDetailsCall(int? TmdbId);
         Task<List<TMDBCountryResponse>> CountryConfigurationCall();
-        Task<TMDBChangesResponse> ChangesListCall(string Path, int Page);
+        Task<TMDBChangesResponse> ChangesListCall(string Path, int Page, CancellationToken cancellationToken = default);
         Task<TMDBTrendingResponse> TrendingFilmsCall();
     }
     public class TMDBClient : ITMDBClient
@@ -158,23 +158,41 @@ namespace Heteroboxd.Shared.Integrations
             }
         }
 
-        public async Task<TMDBChangesResponse> ChangesListCall(string Path, int Page)
+        public async Task<TMDBChangesResponse> ChangesListCall(string Path, int Page, CancellationToken cancellationToken = default)
         {
-            try
+            for (var attempt = 1; attempt <= 3; attempt++)
             {
-                await _rateLimiter.ThrottleAsync();
-                Console.WriteLine($"Calling the GET /changes/ endpoint for {Path} at Page: {Page}");
-                var Response = await _httpClient.GetAsync($"{_configuration["TMDB:BaseUrl"]}/{Path}/changes?page={Page}");
-                Response.EnsureSuccessStatusCode();
+                try
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await _rateLimiter.ThrottleAsync();
+                    Console.WriteLine($"Calling the GET /changes/ endpoint for {Path} at Page: {Page}, attempt {attempt}");
+                    using var response = await _httpClient.GetAsync($"{_configuration["TMDB:BaseUrl"]}/{Path}/changes?page={Page}", cancellationToken);
+                    response.EnsureSuccessStatusCode();
 
-                var Json = await Response.Content.ReadAsStringAsync();
-                return JsonConvert.DeserializeObject<TMDBChangesResponse>(Json)!;
+                    var json = await response.Content.ReadAsStringAsync(cancellationToken);
+                    try
+                    {
+                        return JsonConvert.DeserializeObject<TMDBChangesResponse>(json)
+                            ?? throw new JsonSerializationException("TMDB returned an empty changes response.");
+                    }
+                    catch (JsonException)
+                    {
+                        Console.WriteLine($"Invalid TMDB {Path} changes page {Page}: {json.Length} characters, Content-Length {response.Content.Headers.ContentLength?.ToString() ?? "unknown"}.");
+                        throw;
+                    }
+                }
+                catch (Exception ex) when (attempt < 3 &&
+                    (ex is JsonException || ex is HttpRequestException { StatusCode: null or System.Net.HttpStatusCode.TooManyRequests } ||
+                     ex is HttpRequestException httpError && (int?)httpError.StatusCode >= 500 ||
+                     ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+                {
+                    Console.WriteLine($"Retrying TMDB {Path} changes page {Page} after {ex.GetType().Name} (attempt {attempt}/3).");
+                    await Task.Delay(TimeSpan.FromSeconds(attempt), cancellationToken);
+                }
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error occurred: {ex}");
-                throw;
-            }
+
+            throw new InvalidOperationException("TMDB changes request exhausted all attempts.");
         }
 
         public async Task<TMDBTrendingResponse> TrendingFilmsCall()

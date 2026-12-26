@@ -239,15 +239,32 @@ namespace Heteroboxd.Maintenance.Background
             var _context = _scope.ServiceProvider.GetRequiredService<HeteroboxdContext>();
             var _client = _scope.ServiceProvider.GetRequiredService<ITMDBClient>();
             var _parser = _scope.ServiceProvider.GetRequiredService<ITMDBParser>();
+            var logger = _scope.ServiceProvider.GetRequiredService<ILogger<MaintanenceExecutor>>();
 
             int Page = 1;
+            int? TotalPages = null;
+            var SkippedPages = new List<int>();
             var DeletedCelebs = new List<int>();
             var UpdatedCelebs = new List<int>();
 
             while (true)
             {
-                var Response = await _client.ChangesListCall("person", Page);
+                TMDBChangesResponse Response;
+                try
+                {
+                    Response = await _client.ChangesListCall("person", Page, CT);
+                }
+                catch (Newtonsoft.Json.JsonException ex) when (TotalPages.HasValue)
+                {
+                    logger.LogError(ex, "Skipping TMDB person changes page {Page} after retries", Page);
+                    SkippedPages.Add(Page);
+                    if (Page >= TotalPages || Page >= MaxTmdbChangePage) break;
+                    Page++;
+                    continue;
+                }
+
                 if (Response.results == null || Response.results.Count == 0) break;
+                TotalPages = Response.total_pages;
                 DeletedCelebs.AddRange(Response.results.Where(co => co.adult == null).Select(co => co.id));
                 UpdatedCelebs.AddRange(Response.results.Where(co => co.adult == false).Select(co => co.id));
                 if (Page >= Response.total_pages || Page >= MaxTmdbChangePage) break;
@@ -288,7 +305,11 @@ namespace Heteroboxd.Maintenance.Background
                 catch { }
             });
 
-            if (ParsedCelebrities.IsEmpty) return;
+            if (ParsedCelebrities.IsEmpty)
+            {
+                ThrowIfPagesSkipped("person", SkippedPages);
+                return;
+            }
 
             var PCL = ParsedCelebrities.ToList();
 
@@ -302,6 +323,8 @@ namespace Heteroboxd.Maintenance.Background
                     UpdateByProperties = [nameof(Celebrity.Id)]
                 });
             }
+
+            ThrowIfPagesSkipped("person", SkippedPages);
         }
 
         public async Task ExecuteFilmSync(IServiceProvider _provider, CancellationToken CT)
@@ -310,15 +333,32 @@ namespace Heteroboxd.Maintenance.Background
             var _context = _scope.ServiceProvider.GetRequiredService<HeteroboxdContext>();
             var _client = _scope.ServiceProvider.GetRequiredService<ITMDBClient>();
             var _parser = _scope.ServiceProvider.GetRequiredService<ITMDBParser>();
+            var logger = _scope.ServiceProvider.GetRequiredService<ILogger<MaintanenceExecutor>>();
 
             int Page = 1;
+            int? TotalPages = null;
+            var SkippedPages = new List<int>();
             var DeletedFilms = new List<int>();
             var UpdatedFilms = new List<int>();
 
             while (true)
             {
-                var Response = await _client.ChangesListCall("movie", Page);
+                TMDBChangesResponse Response;
+                try
+                {
+                    Response = await _client.ChangesListCall("movie", Page, CT);
+                }
+                catch (Newtonsoft.Json.JsonException ex) when (TotalPages.HasValue)
+                {
+                    logger.LogError(ex, "Skipping TMDB movie changes page {Page} after retries", Page);
+                    SkippedPages.Add(Page);
+                    if (Page >= TotalPages || Page >= MaxTmdbChangePage) break;
+                    Page++;
+                    continue;
+                }
+
                 if (Response.results == null || Response.results.Count == 0) break;
+                TotalPages = Response.total_pages;
                 DeletedFilms.AddRange(Response.results.Where(co => co.adult == null).Select(co => co.id));
                 UpdatedFilms.AddRange(Response.results.Where(co => co.adult == false).Select(co => co.id));
                 if (Page >= Response.total_pages || Page >= MaxTmdbChangePage) break;
@@ -336,7 +376,11 @@ namespace Heteroboxd.Maintenance.Background
                 if (Details != null) FilmDetails.Add((uf, Details));
             });
 
-            if (FilmDetails.IsEmpty) return;
+            if (FilmDetails.IsEmpty)
+            {
+                ThrowIfPagesSkipped("movie", SkippedPages);
+                return;
+            }
 
             var FilmDetailsList = FilmDetails.ToList();
 
@@ -400,6 +444,14 @@ namespace Heteroboxd.Maintenance.Background
                 }
                 catch { continue; }
             }
+
+            ThrowIfPagesSkipped("movie", SkippedPages);
+        }
+
+        private static void ThrowIfPagesSkipped(string path, List<int> pages)
+        {
+            if (pages.Count > 0)
+                throw new InvalidOperationException($"TMDB {path} changes sync was incomplete; skipped pages: {string.Join(", ", pages)}.");
         }
 
         public async Task ExecuteBrevoApiKeyRevival(IServiceProvider _provider, CancellationToken CT)
